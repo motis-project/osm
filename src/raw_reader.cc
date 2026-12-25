@@ -21,15 +21,7 @@ namespace osm {
 constexpr auto const kMaxBlobHeaderSize = 64U * 1024U;
 constexpr auto const kMaxUncompressedBlobSize = 32U * 1024U * 1024U;
 
-raw_reader::raw_reader(std::string const& path)
-    : file_{path.c_str(), cista::mmap::protection::READ} {
-  // All passes read the PBF strictly forward: hint the kernel to ramp up
-  // readahead and evict pages behind the cursor.
-#ifdef MADV_SEQUENTIAL
-  ::madvise(const_cast<std::uint8_t*>(file_.data()), file_.size(),
-            MADV_SEQUENTIAL);
-#endif
-}
+raw_reader::raw_reader(std::string_view const data) : data_{data} {}
 
 std::optional<buf> raw_reader::read() {
   if (rest_.empty()) {
@@ -100,9 +92,23 @@ std::optional<buf> raw_reader::read() {
   return buf{static_cast<unsigned>(raw_size), *compressed};
 }
 
-void raw_reader::reset() noexcept { rest_ = file_.view(); }
+void raw_reader::reset() noexcept { rest_ = data_; }
 
-pbf_file::pbf_file(std::string const& path) : reader_{path} {
+pbf_file::pbf_file(std::string const& path)
+    : file_{path.c_str(), cista::mmap::protection::READ},
+      reader_{file_.view()} {
+  // All passes read the PBF strictly forward: hint the kernel to ramp up
+  // readahead and evict pages behind the cursor.
+#ifdef MADV_SEQUENTIAL
+  ::madvise(const_cast<std::uint8_t*>(file_.data()), file_.size(),
+            MADV_SEQUENTIAL);
+#endif
+  while (auto const b = reader_.read()) {
+    blocks_.emplace_back(*b);
+  }
+}
+
+pbf_file::pbf_file(raw_reader const reader) : reader_{reader} {
   while (auto const b = reader_.read()) {
     blocks_.emplace_back(*b);
   }

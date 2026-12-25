@@ -139,7 +139,7 @@ void parse_osm(raw_reader& r,
   auto next = std::optional<buf>{};
   while ((next = r.read()).has_value()) {
     ch.push(*next);
-    progress_consumer(r.file_.size() - r.rest_.size());
+    progress_consumer(r.data_.size() - r.rest_.size());
   }
   ch.close();
 

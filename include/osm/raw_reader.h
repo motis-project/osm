@@ -17,21 +17,23 @@ struct buf {
 };
 
 struct raw_reader {
-  // Opens `path` read-only and hints the kernel that the file will be read
-  // strictly forward (sequential readahead, drop pages behind the cursor).
-  explicit raw_reader(std::string const& path);
+  explicit raw_reader(std::string_view data);
 
   std::optional<buf> read();
 
   void reset() noexcept;
 
-  cista::mmap file_;
-  std::string_view rest_{file_.view()};
+  std::string_view data_;
+  std::string_view rest_{data_};
 };
 
 struct pbf_file {
+  // Opens `path` read-only and hints the kernel that the file will be read
+  // strictly forward (sequential readahead, drop pages behind the cursor).
   explicit pbf_file(std::string const& path);
+  explicit pbf_file(raw_reader);
 
+  cista::mmap file_;
   raw_reader reader_;
   std::vector<buf> blocks_;
 };
