@@ -102,4 +102,10 @@ std::optional<buf> raw_reader::read() {
 
 void raw_reader::reset() noexcept { rest_ = file_.view(); }
 
+pbf_file::pbf_file(std::string const& path) : reader_{path} {
+  while (auto const b = reader_.read()) {
+    blocks_.emplace_back(*b);
+  }
+}
+
 }  // namespace osm

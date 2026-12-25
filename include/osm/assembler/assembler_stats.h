@@ -21,103 +21,104 @@ struct area_stats {
     auto add = [](std::uint64_t& dst, std::uint64_t const src) {
       std::atomic_ref{dst}.fetch_add(src, std::memory_order_relaxed);
     };
-    add(area_really_complex_case, other.area_really_complex_case);
-    add(area_simple_case, other.area_simple_case);
-    add(area_touching_rings_case, other.area_touching_rings_case);
-    add(duplicate_nodes, other.duplicate_nodes);
-    add(duplicate_segments, other.duplicate_segments);
-    add(duplicate_ways, other.duplicate_ways);
-    add(from_relations, other.from_relations);
-    add(from_ways, other.from_ways);
-    add(inner_rings, other.inner_rings);
-    add(inner_with_same_tags, other.inner_with_same_tags);
-    add(intersections, other.intersections);
-    add(member_ways, other.member_ways);
-    add(no_tags_on_relation, other.no_tags_on_relation);
-    add(no_way_in_mp_relation, other.no_way_in_mp_relation);
-    add(nodes, other.nodes);
-    add(open_rings, other.open_rings);
-    add(outer_rings, other.outer_rings);
-    add(short_ways, other.short_ways);
-    add(single_way_in_mp_relation, other.single_way_in_mp_relation);
-    add(touching_rings, other.touching_rings);
-    add(ways_in_multiple_rings, other.ways_in_multiple_rings);
-    add(wrong_role, other.wrong_role);
-    add(invalid_locations, other.invalid_locations);
+    add(area_really_complex_case_, other.area_really_complex_case_);
+    add(area_simple_case_, other.area_simple_case_);
+    add(area_touching_rings_case_, other.area_touching_rings_case_);
+    add(duplicate_nodes_, other.duplicate_nodes_);
+    add(duplicate_segments_, other.duplicate_segments_);
+    add(duplicate_ways_, other.duplicate_ways_);
+    add(from_relations_, other.from_relations_);
+    add(from_ways_, other.from_ways_);
+    add(inner_rings_, other.inner_rings_);
+    add(inner_with_same_tags_, other.inner_with_same_tags_);
+    add(intersections_, other.intersections_);
+    add(member_ways_, other.member_ways_);
+    add(no_tags_on_relation_, other.no_tags_on_relation_);
+    add(no_way_in_mp_relation_, other.no_way_in_mp_relation_);
+    add(nodes_, other.nodes_);
+    add(open_rings_, other.open_rings_);
+    add(outer_rings_, other.outer_rings_);
+    add(short_ways_, other.short_ways_);
+    add(single_way_in_mp_relation_, other.single_way_in_mp_relation_);
+    add(touching_rings_, other.touching_rings_);
+    add(ways_in_multiple_rings_, other.ways_in_multiple_rings_);
+    add(wrong_role_, other.wrong_role_);
+    add(invalid_locations_, other.invalid_locations_);
     return *this;
   }
 
   void print_stats() {
-    std::cout << " area_really_complex_case=" << area_really_complex_case
-              << " area_simple_case=" << area_simple_case
-              << " area_touching_rings_case=" << area_touching_rings_case
-              << " duplicate_nodes=" << duplicate_nodes
-              << " duplicate_segments=" << duplicate_segments
-              << " duplicate_ways=" << duplicate_ways
-              << " from_relations=" << from_relations
-              << " from_ways=" << from_ways << " inner_rings=" << inner_rings
-              << " inner_with_same_tags=" << inner_with_same_tags
-              << " intersections=" << intersections
-              << " member_ways=" << member_ways
-              << " no_tags_on_relation=" << no_tags_on_relation
-              << " no_way_in_mp_relation=" << no_way_in_mp_relation
-              << " nodes=" << nodes << " open_rings=" << open_rings
-              << " outer_rings=" << outer_rings << " short_ways=" << short_ways
-              << " single_way_in_mp_relation=" << single_way_in_mp_relation
-              << " touching_rings=" << touching_rings
-              << " ways_in_multiple_rings=" << ways_in_multiple_rings
-              << " wrong_role=" << wrong_role
-              << " invalid_locations=" << invalid_locations << std::endl;
+    std::cout << " area_really_complex_case=" << area_really_complex_case_
+              << " area_simple_case=" << area_simple_case_
+              << " area_touching_rings_case=" << area_touching_rings_case_
+              << " duplicate_nodes=" << duplicate_nodes_
+              << " duplicate_segments=" << duplicate_segments_
+              << " duplicate_ways=" << duplicate_ways_
+              << " from_relations=" << from_relations_
+              << " from_ways=" << from_ways_ << " inner_rings=" << inner_rings_
+              << " inner_with_same_tags=" << inner_with_same_tags_
+              << " intersections=" << intersections_
+              << " member_ways=" << member_ways_
+              << " no_tags_on_relation=" << no_tags_on_relation_
+              << " no_way_in_mp_relation=" << no_way_in_mp_relation_
+              << " nodes=" << nodes_ << " open_rings=" << open_rings_
+              << " outer_rings=" << outer_rings_
+              << " short_ways=" << short_ways_
+              << " single_way_in_mp_relation=" << single_way_in_mp_relation_
+              << " touching_rings=" << touching_rings_
+              << " ways_in_multiple_rings=" << ways_in_multiple_rings_
+              << " wrong_role=" << wrong_role_
+              << " invalid_locations=" << invalid_locations_ << std::endl;
   }
 
   // Most difficult case with rings touching in multiple points
-  std::uint64_t area_really_complex_case = 0;
+  std::uint64_t area_really_complex_case_ = 0;
   // Simple case, no touching rings
-  std::uint64_t area_simple_case = 0;
+  std::uint64_t area_simple_case_ = 0;
   // More difficult case with touching rings
-  std::uint64_t area_touching_rings_case = 0;
+  std::uint64_t area_touching_rings_case_ = 0;
   // Consecutive identical nodes or consecutive nodes with same location
-  std::uint64_t duplicate_nodes = 0;
+  std::uint64_t duplicate_nodes_ = 0;
   // Segments duplicated (going back and forth)
-  std::uint64_t duplicate_segments = 0;
+  std::uint64_t duplicate_segments_ = 0;
   // Ways that are in relation more than once
-  std::uint64_t duplicate_ways = 0;
+  std::uint64_t duplicate_ways_ = 0;
   // Area created from multipolygon relation
-  std::uint64_t from_relations = 0;
+  std::uint64_t from_relations_ = 0;
   // Area created from way
-  std::uint64_t from_ways = 0;
+  std::uint64_t from_ways_ = 0;
   // Number of inner rings
-  std::uint64_t inner_rings = 0;
+  std::uint64_t inner_rings_ = 0;
   // Number of inner ways with same tags as area
-  std::uint64_t inner_with_same_tags = 0;
+  std::uint64_t inner_with_same_tags_ = 0;
   // Number of intersections between segments
-  std::uint64_t intersections = 0;
+  std::uint64_t intersections_ = 0;
   // Number of ways in the area
-  std::uint64_t member_ways = 0;
+  std::uint64_t member_ways_ = 0;
   // No tags on relation (old-style multipolygon with tags on outer ways)
-  std::uint64_t no_tags_on_relation = 0;
+  std::uint64_t no_tags_on_relation_ = 0;
   // Multipolygon relation with no way members
-  std::uint64_t no_way_in_mp_relation = 0;
+  std::uint64_t no_way_in_mp_relation_ = 0;
   // Number of nodes in the area
-  std::uint64_t nodes = 0;
+  std::uint64_t nodes_ = 0;
   // Number of open rings in the area
-  std::uint64_t open_rings = 0;
+  std::uint64_t open_rings_ = 0;
   // Number of outer rings in the area
-  std::uint64_t outer_rings = 0;
+  std::uint64_t outer_rings_ = 0;
   // Three or more segments with same end points
-  std::uint64_t overlapping_segments = 0;
+  std::uint64_t overlapping_segments_ = 0;
   // Number of ways with less than two nodes
-  std::uint64_t short_ways = 0;
+  std::uint64_t short_ways_ = 0;
   // Multipolygon relation containing a single way
-  std::uint64_t single_way_in_mp_relation = 0;
+  std::uint64_t single_way_in_mp_relation_ = 0;
   // Rings touching in a node
-  std::uint64_t touching_rings = 0;
+  std::uint64_t touching_rings_ = 0;
   // Different segments of a way ended up in different rings
-  std::uint64_t ways_in_multiple_rings = 0;
+  std::uint64_t ways_in_multiple_rings_ = 0;
   // Member has wrong role (not "outer", "inner", or empty)
-  std::uint64_t wrong_role = 0;
+  std::uint64_t wrong_role_ = 0;
   // Invalid location found
-  std::uint64_t invalid_locations = 0;
+  std::uint64_t invalid_locations_ = 0;
 };  // struct area_stats
 
 }  // namespace osm

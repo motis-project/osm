@@ -12,12 +12,7 @@ struct way_handler {
                   std::int64_t const id,
                   auto&& refs,
                   auto&& tags) const {
-    auto w = way{};
-    w.id = id;
-    for (auto const ref : refs) {
-      w.node_refs.emplace_back(node_ref{ref, {}});
-    }
-    on_way_(local, std::move(w), tags);
+    on_way_(local, way{id, refs}, tags);
   }
 
   WayFn on_way_;

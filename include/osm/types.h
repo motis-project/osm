@@ -1,6 +1,12 @@
 #pragma once
 
+#include <concepts>
 #include <cstdint>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "ankerl/cista_adapter.h"
@@ -50,32 +56,95 @@ struct node {
 };
 
 struct node_ref {
-  constexpr object_id_type ref() const { return ref_id; }
-  geo::fixed_latlng const& location() const noexcept { return loc; }
-  geo::fixed_latlng& location() noexcept { return loc; }
-  void set_location(geo::fixed_latlng l) { loc = l; }
+  constexpr object_id_type ref() const { return ref_id_; }
+  geo::fixed_latlng const& location() const noexcept { return loc_; }
+  geo::fixed_latlng& location() noexcept { return loc_; }
+  void set_location(geo::fixed_latlng l) { loc_ = l; }
 
-  object_id_type ref_id;
-  geo::fixed_latlng loc;
+  object_id_type ref_id_;
+  geo::fixed_latlng loc_;
 };
 
+template <typename T>
+concept tag_range = std::ranges::input_range<T> &&
+                    requires(std::ranges::range_reference_t<T> t) {
+                      {
+                        std::get<0>(t)
+                      } -> std::convertible_to<std::string_view>;
+                      {
+                        std::get<1>(t)
+                      } -> std::convertible_to<std::string_view>;
+                    };
+
+template <typename T>
+concept ref_range =
+    std::ranges::input_range<T> &&
+    std::convertible_to<std::ranges::range_reference_t<T>, object_id_type>;
+
+template <typename T>
+concept member_range = std::ranges::input_range<T> &&
+                       requires(std::ranges::range_reference_t<T> m) {
+                         {
+                           std::get<0>(m)
+                         } -> std::convertible_to<object_id_type>;
+                         {
+                           std::get<1>(m)
+                         } -> std::convertible_to<std::string_view>;
+                         { std::get<2>(m) } -> std::convertible_to<member_type>;
+                       };
+
 struct way {
-  std::vector<node_ref>& nodes() { return node_refs; }
-  std::vector<node_ref> const& nodes() const { return node_refs; }
+  way() = default;
+
+  way(object_id_type const way_id, std::vector<node_ref> refs)
+      : id_{way_id}, node_refs_{std::move(refs)} {}
+
+  way(object_id_type const way_id, ref_range auto&& refs) : id_{way_id} {
+    for (auto const ref : refs) {
+      node_refs_.emplace_back(node_ref{ref, {}});
+    }
+  }
+
+  std::vector<node_ref>& nodes() { return node_refs_; }
+  std::vector<node_ref> const& nodes() const { return node_refs_; }
   bool ends_have_same_id() const noexcept {
     return nodes().front().ref() == nodes().back().ref();
   }
 
-  object_id_type id;
-  std::vector<node_ref> node_refs;
+  object_id_type id_;
+  std::vector<node_ref> node_refs_;
 };
 
 template <typename Members>
 struct relation {
   constexpr Members members() const { return members_; }
 
-  object_id_type id;
+  object_id_type id_;
   Members members_;
+};
+
+struct relation_member {
+  object_id_type ref_;
+  std::string role_;
+  member_type type_;
+};
+
+struct owned_relation {
+  template <typename Members, typename Tags>
+  owned_relation(object_id_type const id, Members&& members, Tags&& tags)
+      : id_{id} {
+    for (auto const& [ref, role, type] : members) {
+      members_.push_back(relation_member{
+          .ref_ = ref, .role_ = std::string{role}, .type_ = type});
+    }
+    for (auto const& [key, value] : tags) {
+      tags_.emplace_back(key, value);
+    }
+  }
+
+  object_id_type id_;
+  std::vector<relation_member> members_;
+  std::vector<std::pair<std::string, std::string>> tags_;
 };
 
 }  // namespace osm

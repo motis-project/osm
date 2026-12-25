@@ -1,12 +1,14 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "utl/argument_helper.h"
 #include "utl/parallel_for.h"
 
 #include "osm/decoder.h"
@@ -15,100 +17,252 @@
 
 namespace osm {
 
-// Decompress + decode already-read PBF `blocks` in parallel, producing one
+// `parallel_reader::run()`: decompress + decode the already-read PBF blocks
+// (`pbf_.blocks_`) in parallel, producing one
 // `Context` per block and handing them to `collect` in strict block (file)
 // order.
 //
 // For each block, on some worker thread:
 //   1. the block is inflated into a thread-local scratch buffer,
-//   2. `decode_primitive` walks it, invoking `on_node` / `on_way` / `on_rel`
-//      for the requested primitive types with a freshly default-constructed
-//      `Context&` as their first argument,
-//   3. `on_flush(Context&)` runs once, after all of the block's primitives.
-// The resulting `Context` is then moved to `collect(i, Context&&)`, which is
-// invoked single-threaded and in ascending block order. `progress(i)` is
+//   2. `decode_primitive` walks it, invoking `on_node_` / `on_way_` /
+//      `on_rel_` for the requested primitive types with a freshly
+//      constructed `Context&` as their first argument (`Context{}`, or
+//      `Context{state}` with the worker thread's `per_thread_()` result),
+//   3. `on_flush_(Context&)` runs once, after all of the block's primitives.
+// The resulting `Context` is then moved to `collect_(Context&&, i)`, which is
+// invoked single-threaded and in ascending block order. `progress_(i)` is
 // invoked (unordered) as each block finishes decoding.
 //
-// Pass `osm::skip{}` for any primitive handler whose type should not be
-// decoded at all; the block is then walked without touching those primitives.
+// The handlers are set with `parallel_reader{pbf}.on_node(...)...`. Leave out
+// (`osm::skip`) any primitive handler whose type should not be decoded at all;
+// the block is then walked without touching those primitives. `on_flush_` and
+// `progress_` are optional as well.
 //
-// `Context` is the caller's per-block state: the handlers accumulate the
+// `Context` (the type of `collect_`'s first parameter) is the caller's
+// per-block state: the handlers accumulate the
 // decoded data into it and it carries that data to `collect`. It must be
-// default-constructible and movable. The inflate/decode scratch
+// default-constructible (or constructible from the per-thread state) and
+// movable. The inflate/decode scratch
 // (decompressor, decompressed bytes, string table) is owned by this function
 // and reused per worker thread; the `Context` only holds what the caller
 // needs downstream.
 //
 // Handler signatures (each receives the block's `Context&` first):
-//   on_node (Context&, std::int64_t id, geo::latlng const& pos, auto&& tags)
-//   on_way  (Context&, std::int64_t id, auto&& refs,            auto&& tags)
-//   on_rel  (Context&, std::int64_t id, auto&& members,         auto&& tags)
-//   on_flush(Context&)
-//   collect (std::size_t i, Context&&)
-//   progress(std::size_t i)
+//   on_node_ (Context&, std::int64_t id, geo::latlng const& pos,
+//             tag_range auto&& tags)
+//   on_way_  (Context&, std::int64_t id, ref_range auto&& refs,
+//             tag_range auto&& tags)
+//   on_rel_  (Context&, std::int64_t id, member_range auto&& members,
+//             tag_range auto&& tags)
+//   on_flush_(Context&)
+//   collect_ (Context&&) or collect_(Context&&, std::size_t i)
+//   progress_(std::size_t i)
+//   per_thread_() -> per-thread state, called once per worker thread
 //
 // `string_view`s handed to the primitive handlers point into the decoded
 // block and stay valid until (and including) `on_flush`, but not in
-// `collect` -- copy anything needed later into the `Context`.
-template <typename Context,
-          typename NodeFn,
-          typename WayFn,
-          typename RelFn,
-          typename FlushFn,
-          typename Collect,
-          typename ProgressFn>
-void parse_osm_block_parallel_collect(std::vector<buf> const& blocks,
-                                      NodeFn&& on_node,
-                                      WayFn&& on_way,
-                                      RelFn&& on_rel,
-                                      FlushFn&& on_flush,
-                                      Collect&& collect,
-                                      ProgressFn&& progress) {
-  // A handler passed as `skip` means "don't decode this primitive type".
-  constexpr auto read_nodes = !std::is_same_v<std::decay_t<NodeFn>, skip>;
-  constexpr auto read_ways = !std::is_same_v<std::decay_t<WayFn>, skip>;
-  constexpr auto read_relations = !std::is_same_v<std::decay_t<RelFn>, skip>;
+// `collect` -- copy anything needed later into the `Context`, or derive the
+// `Context` from `osm::block_owner`: it then takes over the decoded block
+// after `on_flush` and the `string_view`s stay valid as long as the `Context`.
+struct block_owner {
+  std::string block_;
+};
 
-  struct block_local {
-    inflate decompressor_;
-    std::string decompressed_;
-    std::vector<std::string_view> strings_;
-  };
+template <typename PerThreadFn>
+struct per_thread_state {
+  using type = std::invoke_result_t<PerThreadFn&>;
+};
 
-  utl::parallel_ordered_collect_threadlocal<block_local>(
-      blocks.size(),
-      [&](block_local& local, std::size_t const i) -> Context {
-        auto ctx = Context{};
-        local.decompressed_.resize(blocks[i].raw_size_);
-        local.decompressor_.decompress(blocks[i].compressed_,
-                                       local.decompressed_);
-        // decode_primitive always calls the handlers with exactly three
-        // arguments (id, position/refs/members, tags). Spelling that fixed
-        // arity out -- rather than forwarding a variadic `auto&&...` pack --
-        // matters for compile time: MSVC instantiates variadic generic lambdas
-        // with pack-forwarding pathologically slowly, and these bridge lambdas
-        // are instantiated once per parse pass.
-        decode_primitive<read_nodes, read_ways, read_relations>(
-            local.decompressed_, local.strings_,
-            [&](auto&& a, auto&& b, auto&& c) {
-              on_node(ctx, std::forward<decltype(a)>(a),
-                      std::forward<decltype(b)>(b),
-                      std::forward<decltype(c)>(c));
-            },
-            [&](auto&& a, auto&& b, auto&& c) {
-              on_way(ctx, std::forward<decltype(a)>(a),
+template <>
+struct per_thread_state<skip> {
+  using type = skip;
+};
+
+template <typename NodeFn = skip,
+          typename WayFn = skip,
+          typename RelFn = skip,
+          typename FlushFn = skip,
+          typename CollectFn = skip,
+          typename ProgressFn = skip,
+          typename PerThreadFn = skip>
+struct parallel_reader {
+  template <typename F>
+  auto on_node(F&& f) && {
+    return parallel_reader<std::decay_t<F>, WayFn, RelFn, FlushFn, CollectFn,
+                           ProgressFn, PerThreadFn>{pbf_,
+                                                    std::forward<F>(f),
+                                                    std::move(on_way_),
+                                                    std::move(on_rel_),
+                                                    std::move(on_flush_),
+                                                    std::move(collect_),
+                                                    std::move(progress_),
+                                                    std::move(per_thread_)};
+  }
+
+  template <typename F>
+  auto on_way(F&& f) && {
+    return parallel_reader<NodeFn, std::decay_t<F>, RelFn, FlushFn, CollectFn,
+                           ProgressFn, PerThreadFn>{pbf_,
+                                                    std::move(on_node_),
+                                                    std::forward<F>(f),
+                                                    std::move(on_rel_),
+                                                    std::move(on_flush_),
+                                                    std::move(collect_),
+                                                    std::move(progress_),
+                                                    std::move(per_thread_)};
+  }
+
+  template <typename F>
+  auto on_rel(F&& f) && {
+    return parallel_reader<NodeFn, WayFn, std::decay_t<F>, FlushFn, CollectFn,
+                           ProgressFn, PerThreadFn>{pbf_,
+                                                    std::move(on_node_),
+                                                    std::move(on_way_),
+                                                    std::forward<F>(f),
+                                                    std::move(on_flush_),
+                                                    std::move(collect_),
+                                                    std::move(progress_),
+                                                    std::move(per_thread_)};
+  }
+
+  template <typename F>
+  auto on_flush(F&& f) && {
+    return parallel_reader<NodeFn, WayFn, RelFn, std::decay_t<F>, CollectFn,
+                           ProgressFn, PerThreadFn>{pbf_,
+                                                    std::move(on_node_),
+                                                    std::move(on_way_),
+                                                    std::move(on_rel_),
+                                                    std::forward<F>(f),
+                                                    std::move(collect_),
+                                                    std::move(progress_),
+                                                    std::move(per_thread_)};
+  }
+
+  template <typename F>
+  auto collect(F&& f) && {
+    return parallel_reader<NodeFn, WayFn, RelFn, FlushFn, std::decay_t<F>,
+                           ProgressFn, PerThreadFn>{pbf_,
+                                                    std::move(on_node_),
+                                                    std::move(on_way_),
+                                                    std::move(on_rel_),
+                                                    std::move(on_flush_),
+                                                    std::forward<F>(f),
+                                                    std::move(progress_),
+                                                    std::move(per_thread_)};
+  }
+
+  template <typename F>
+  auto progress(F&& f) && {
+    return parallel_reader<NodeFn, WayFn, RelFn, FlushFn, CollectFn,
+                           std::decay_t<F>, PerThreadFn>{
+        pbf_,
+        std::move(on_node_),
+        std::move(on_way_),
+        std::move(on_rel_),
+        std::move(on_flush_),
+        std::move(collect_),
+        std::forward<F>(f),
+        std::move(per_thread_)};
+  }
+
+  template <typename F>
+  auto per_thread(F&& f) && {
+    return parallel_reader<NodeFn, WayFn, RelFn, FlushFn, CollectFn, ProgressFn,
+                           std::decay_t<F>>{pbf_,
+                                            std::move(on_node_),
+                                            std::move(on_way_),
+                                            std::move(on_rel_),
+                                            std::move(on_flush_),
+                                            std::move(collect_),
+                                            std::move(progress_),
+                                            std::forward<F>(f)};
+  }
+
+  void run() {
+    using Context = std::remove_cvref_t<utl::first_argument<CollectFn>>;
+
+    // A handler passed as `skip` means "don't decode this primitive type".
+    constexpr auto read_nodes = !std::is_same_v<NodeFn, skip>;
+    constexpr auto read_ways = !std::is_same_v<WayFn, skip>;
+    constexpr auto read_relations = !std::is_same_v<RelFn, skip>;
+
+    struct block_local {
+      inflate decompressor_;
+      std::string decompressed_;
+      std::vector<std::string_view> strings_;
+      std::optional<typename per_thread_state<PerThreadFn>::type> state_;
+    };
+
+    auto const parse_block = [&](block_local& local,
+                                 std::size_t const i) -> Context {
+      auto ctx = [&]() {
+        if constexpr (std::is_same_v<PerThreadFn, skip>) {
+          return Context{};
+        } else {
+          if (!local.state_.has_value()) {
+            local.state_.emplace(per_thread_());
+          }
+          return Context{*local.state_};
+        }
+      }();
+      local.decompressed_.resize(pbf_.blocks_[i].raw_size_);
+      local.decompressor_.decompress(pbf_.blocks_[i].compressed_,
+                                     local.decompressed_);
+      // decode_primitive always calls the handlers with exactly three
+      // arguments (id, position/refs/members, tags). Spelling that fixed
+      // arity out -- rather than forwarding a variadic `auto&&...` pack --
+      // matters for compile time: MSVC instantiates variadic generic lambdas
+      // with pack-forwarding pathologically slowly, and these bridge lambdas
+      // are instantiated once per parse pass.
+      decode_primitive<read_nodes, read_ways, read_relations>(
+          local.decompressed_, local.strings_,
+          [&](auto&& a, auto&& b, auto&& c) {
+            on_node_(ctx, std::forward<decltype(a)>(a),
                      std::forward<decltype(b)>(b),
                      std::forward<decltype(c)>(c));
-            },
-            [&](auto&& a, auto&& b, auto&& c) {
-              on_rel(ctx, std::forward<decltype(a)>(a),
-                     std::forward<decltype(b)>(b),
-                     std::forward<decltype(c)>(c));
-            });
-        on_flush(ctx);
-        return ctx;
-      },
-      std::forward<Collect>(collect), std::forward<ProgressFn>(progress));
-}
+          },
+          [&](auto&& a, auto&& b, auto&& c) {
+            on_way_(ctx, std::forward<decltype(a)>(a),
+                    std::forward<decltype(b)>(b), std::forward<decltype(c)>(c));
+          },
+          [&](auto&& a, auto&& b, auto&& c) {
+            on_rel_(ctx, std::forward<decltype(a)>(a),
+                    std::forward<decltype(b)>(b), std::forward<decltype(c)>(c));
+          });
+      if constexpr (!std::is_same_v<FlushFn, skip>) {
+        on_flush_(ctx);
+      }
+      if constexpr (std::is_base_of_v<block_owner, Context>) {
+        ctx.block_ = std::move(local.decompressed_);
+      }
+      return ctx;
+    };
+
+    auto const ordered_collect = [&](std::size_t const i, Context&& ctx) {
+      if constexpr (std::is_invocable_v<CollectFn&, Context&&, std::size_t>) {
+        collect_(std::move(ctx), i);
+      } else {
+        collect_(std::move(ctx));
+      }
+    };
+
+    if constexpr (std::is_same_v<ProgressFn, skip>) {
+      utl::parallel_ordered_collect_threadlocal<block_local>(
+          pbf_.blocks_.size(), parse_block, ordered_collect);
+    } else {
+      utl::parallel_ordered_collect_threadlocal<block_local>(
+          pbf_.blocks_.size(), parse_block, ordered_collect, progress_);
+    }
+  }
+
+  pbf_file const& pbf_;
+  NodeFn on_node_{};
+  WayFn on_way_{};
+  RelFn on_rel_{};
+  FlushFn on_flush_{};
+  CollectFn collect_{};
+  ProgressFn progress_{};
+  PerThreadFn per_thread_{};
+};
 
 }  // namespace osm

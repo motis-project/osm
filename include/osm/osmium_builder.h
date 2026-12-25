@@ -63,7 +63,7 @@ osmium::Way const& build_way(osmium::memory::Buffer& buf,
   buf.clear();
   {
     osmium::builder::WayBuilder wb{buf};
-    wb.set_id(w.id);
+    wb.set_id(w.id_);
     {
       osmium::builder::WayNodeListBuilder wnl{wb};
       for (auto const& nr : w.nodes()) {
@@ -130,32 +130,33 @@ osmium::Area const& build_area(osmium::memory::Buffer& buf,
     osmium::builder::AreaBuilder ab{buf};
     // Use the original (way/relation) id directly; downstream handlers do
     // not depend on osmium's area-id scheme.
-    ab.set_id(pa.origin_id);
+    ab.set_id(pa.origin_id_);
     add_tags(ab, std::forward<Tags>(tags));
 
-    for (auto const& ap : pa.area) {
-      if (ap.offsets.empty()) {
+    for (auto const& ap : pa.area_) {
+      if (ap.offsets_.empty()) {
         continue;
       }
-      auto const part_size = static_cast<std::int64_t>(ap.area_part.size());
+      auto const part_size = static_cast<std::int64_t>(ap.area_part_.size());
       // outer ring
-      auto const outer_start = ap.offsets[0];
-      auto const outer_end = ap.offsets.size() > 1 ? ap.offsets[1] : part_size;
+      auto const outer_start = ap.offsets_[0];
+      auto const outer_end =
+          ap.offsets_.size() > 1 ? ap.offsets_[1] : part_size;
       if (outer_end > outer_start) {
         detail::emit_ring<osmium::builder::OuterRingBuilder>(
             ab, std::span<osm::node_ref const>{
-                    ap.area_part.data() + outer_start,
+                    ap.area_part_.data() + outer_start,
                     static_cast<std::size_t>(outer_end - outer_start)});
       }
       // inner rings
-      for (std::size_t i = 1; i < ap.offsets.size(); ++i) {
-        auto const inner_start = ap.offsets[i];
+      for (std::size_t i = 1; i < ap.offsets_.size(); ++i) {
+        auto const inner_start = ap.offsets_[i];
         auto const inner_end =
-            (i + 1 < ap.offsets.size()) ? ap.offsets[i + 1] : part_size;
+            (i + 1 < ap.offsets_.size()) ? ap.offsets_[i + 1] : part_size;
         if (inner_end > inner_start) {
           detail::emit_ring<osmium::builder::InnerRingBuilder>(
               ab, std::span<osm::node_ref const>{
-                      ap.area_part.data() + inner_start,
+                      ap.area_part_.data() + inner_start,
                       static_cast<std::size_t>(inner_end - inner_start)});
         }
       }

@@ -50,42 +50,42 @@ struct assembly {
     assert(relation.members().size() >= ways.size());
 
     if (relation.members().empty()) {
-      ++state_.stats.no_way_in_mp_relation;
+      ++state_.stats_.no_way_in_mp_relation_;
       return false;
     }
-    ++state_.stats.from_relations;
-    state_.stats.invalid_locations =
-        state_.segment_list.extract_segments_from_ways(
-            state_.problem_reporter, state_.stats.duplicate_nodes,
-            state_.stats.duplicate_ways, relation, ways);
+    ++state_.stats_.from_relations_;
+    state_.stats_.invalid_locations_ =
+        state_.segment_list_.extract_segments_from_ways(
+            state_.problem_reporter_, state_.stats_.duplicate_nodes_,
+            state_.stats_.duplicate_ways_, relation, ways);
 
-    if (state_.stats.invalid_locations > 0) {
+    if (state_.stats_.invalid_locations_ > 0) {
       return false;
     }
-    state_.stats.member_ways = ways.size();
+    state_.stats_.member_ways_ = ways.size();
 
-    if (state_.stats.member_ways == 1) {
-      ++state_.stats.single_way_in_mp_relation;
+    if (state_.stats_.member_ways_ == 1) {
+      ++state_.stats_.single_way_in_mp_relation_;
     }
 
-    if (state_.debug) {
+    if (state_.debug_) {
       fmt::println(
           std::cerr,
           "\nAssembling relation {}containing {} way members with {} nodes",
-          relation.id, ways.size(), state_.segment_list.size());
+          relation.id_, ways.size(), state_.segment_list_.size());
     }
     auto const okay = create_area(out_buffer);
     auto const found_it =
-        utl::find(state_.segment_list.relations_missing_ways, relation.id);
-    if (found_it != state_.segment_list.relations_missing_ways.end()) {
-      out_buffer.missing_flag = true;
+        utl::find(state_.segment_list_.relations_missing_ways_, relation.id_);
+    if (found_it != state_.segment_list_.relations_missing_ways_.end()) {
+      out_buffer.missing_flag_ = true;
     }
     if (okay) {
-      out_buffer.pa_stats = state_.stats;
+      out_buffer.pa_stats_ = state_.stats_;
     }
-    if (state_.debug) {
-      fmt::println(std::cerr, "Done: {}", relation.id);
-      state_.stats.print_stats();
+    if (state_.debug_) {
+      fmt::println(std::cerr, "Done: {}", relation.id_);
+      state_.stats_.print_stats();
     }
     return okay;
   }

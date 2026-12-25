@@ -67,7 +67,7 @@ TEST(a, b) {
       [](auto&, std::int64_t const, geo::latlng const&, auto&&) {},
       osm::way_handler{[&](auto&, osm::way&& w, auto&& tags) {
         osm::update_locations_of_way(node_idx, w);
-        if (auto a = mp_manager.save_ways(std::move(w), tags); a && a->valid) {
+        if (auto a = mp_manager.save_ways(std::move(w), tags); a && a->valid_) {
           ++n_areas;
         }
         if (++ways_processed == total_ways) {
@@ -81,7 +81,7 @@ TEST(a, b) {
         rel_cv.wait(lock, [&] { return ways_done; });
         lock.unlock();
         auto area = mp_manager.assemble_area(id, members, tags);
-        if (area.valid) {
+        if (area.valid_) {
           ++n_areas;
         }
       },

@@ -1,11 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <mutex>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 #include "cista/hash.h"
 
@@ -134,13 +136,14 @@ struct polygon_manager {
     return std::binary_search(begin(member_way_ids_), end(member_way_ids_), id);
   }
 
-  template <typename Tags>
-  std::optional<polygon_area> save_ways(way way, Tags&& tags) {
+  template <typename Tags = std::initializer_list<
+                std::pair<std::string_view, std::string_view>>>
+  std::optional<polygon_area> save_ways(way way, Tags&& tags = {}) {
     auto result = std::optional<polygon_area>{};
     // for the more defensive version, include is_way_area check.
     if (assemble_way_polygons_) {  // && is_way_area(tags)) {
-      auto a = polygon_area{way.id};
-      a.from_way = true;
+      auto a = polygon_area{way.id_};
+      a.from_way_ = true;
       auto assemble = make_assembly();
       if (assemble.assembling_area_from_way(way, a)) {
         result = a;
@@ -149,22 +152,22 @@ struct polygon_manager {
 
     // Only ways referenced by an area are used assemble_area. The assembler
     // compares locations only, so node ids are stored in debug mode only.
-    if (!members_indexed_ || is_relation_member(way.id)) {
+    if (!members_indexed_ || is_relation_member(way.id_)) {
       auto lock = std::lock_guard{ways_vec_mtx_};
       auto const idx =
           way_idx_t{static_cast<cista::base_t<way_idx_t>>(way_to_id_.size())};
-      way_to_id_.emplace_back(way.id);
-      auto locations = way_locations_.add_back_sized(way.node_refs.size());
-      for (auto i = 0U; i != way.node_refs.size(); ++i) {
-        locations[i] = way.node_refs[i].location();
+      way_to_id_.emplace_back(way.id_);
+      auto locations = way_locations_.add_back_sized(way.node_refs_.size());
+      for (auto i = 0U; i != way.node_refs_.size(); ++i) {
+        locations[i] = way.node_refs_[i].location();
       }
       if (debug_) {
-        auto ids = way_node_ids_.add_back_sized(way.node_refs.size());
-        for (auto i = 0U; i != way.node_refs.size(); ++i) {
-          ids[i] = way.node_refs[i].ref();
+        auto ids = way_node_ids_.add_back_sized(way.node_refs_.size());
+        for (auto i = 0U; i != way.node_refs_.size(); ++i) {
+          ids[i] = way.node_refs_[i].ref();
         }
       }
-      osm_id_to_way_[way.id] = idx;
+      osm_id_to_way_[way.id_] = idx;
     }
 
     return result;
@@ -209,12 +212,13 @@ struct polygon_manager {
       for (auto const& w : ways_storage) {
         ways.push_back(&w);
       }
-      utl::sort(ways, [](way const* a, way const* b) { return a->id < b->id; });
+      utl::sort(ways,
+                [](way const* a, way const* b) { return a->id_ < b->id_; });
     }
 
     assemble.assembling_area_from_relation(r, ways, a);
 
-    all_stats_ += a.pa_stats;
+    all_stats_ += a.pa_stats_;
 
     return a;
   }

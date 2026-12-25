@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "cista/mmap.h"
 
@@ -26,6 +27,13 @@ struct raw_reader {
 
   cista::mmap file_;
   std::string_view rest_{file_.view()};
+};
+
+struct pbf_file {
+  explicit pbf_file(std::string const& path);
+
+  raw_reader reader_;
+  std::vector<buf> blocks_;
 };
 
 }  // namespace osm

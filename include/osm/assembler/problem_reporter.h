@@ -8,7 +8,7 @@ namespace osm {
 
 struct problem_reporter {
   explicit problem_reporter(std::ostream* out = nullptr, bool debug = false)
-      : out_stream_{out}, report{debug} {}
+      : out_stream_{out}, report_{debug} {}
 
   void header(const char* msg) {
     if (!out_stream_) {
@@ -91,7 +91,7 @@ struct problem_reporter {
     *out_stream_ << "node_id=" << nr.ref() << " location=" << nr.location().x()
                  << "," << nr.location().y();
     if (way) {
-      *out_stream_ << " on way " << way->id;
+      *out_stream_ << " on way " << way->id_;
     }
     *out_stream_ << "\n";
   }
@@ -125,7 +125,7 @@ struct problem_reporter {
       return;
     }
     header("way in multiple rings");
-    *out_stream_ << "way_id=" << way.id << '\n';
+    *out_stream_ << "way_id=" << way.id_ << '\n';
   }
 
   void report_inner_with_same_tags(const way& way) {
@@ -133,7 +133,7 @@ struct problem_reporter {
       return;
     }
     header("inner way with same tags as relation or outer");
-    *out_stream_ << "way_id=" << way.id << '\n';
+    *out_stream_ << "way_id=" << way.id_ << '\n';
   }
 
   void report_invalid_location(object_id_type way_id, object_id_type node_id) {
@@ -149,10 +149,10 @@ struct problem_reporter {
       return;
     }
     header("duplicate way");
-    *out_stream_ << "way_id=" << way.id << '\n';
+    *out_stream_ << "way_id=" << way.id_ << '\n';
   }
 
-  bool report = false;
+  bool report_ = false;
   std::ostream* out_stream_;
 };
 }  // namespace osm

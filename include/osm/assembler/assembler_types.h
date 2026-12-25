@@ -134,13 +134,13 @@ struct node_ref_segment {
       auto const q1 = vec{other.second().location()};
       auto const p = p1 - p0;
       auto const q = q1 - q0;
-      if (p.x == 0 && q.x == 0) {
-        return p.y < q.y;
+      if (p.x_ == 0 && q.x_ == 0) {
+        return p.y_ < q.y_;
       }
-      auto const a = p.y * q.x;
-      auto const b = q.y * p.x;
+      auto const a = p.y_ * q.x_;
+      auto const b = q.y_ * p.x_;
       if (a == b) {
-        return p.x < q.x;
+        return p.x_ < q.x_;
       }
       return a > b;
     }
@@ -221,16 +221,16 @@ inline location calculate_intersection(const node_ref_segment& s1,
       return location{};
     }
     // intersection in a point
-    auto const na =
-        ((q1.x - q0.x) * (p0.y - q0.y)) - ((q1.y - q0.y) * (p0.x - q0.x));
-    auto const nb =
-        ((p1.x - p0.x) * (p0.y - q0.y)) - ((p1.y - p0.y) * (p0.x - q0.x));
+    auto const na = ((q1.x_ - q0.x_) * (p0.y_ - q0.y_)) -
+                    ((q1.y_ - q0.y_) * (p0.x_ - q0.x_));
+    auto const nb = ((p1.x_ - p0.x_) * (p0.y_ - q0.y_)) -
+                    ((p1.y_ - p0.y_) * (p0.x_ - q0.x_));
     if ((d > 0 && na >= 0 && na <= d && nb >= 0 && nb <= d) ||
         (d < 0 && na <= 0 && na >= d && nb <= 0 && nb >= d)) {
       auto const ua = static_cast<double>(na) / static_cast<double>(d);
       auto const i = p0 + ua * (p1 - p0);
-      return location{static_cast<std::int32_t>(i.x),
-                      static_cast<std::int32_t>(i.y)};
+      return location{static_cast<std::int32_t>(i.x_),
+                      static_cast<std::int32_t>(i.y_)};
     }
     return location{};
   }
@@ -239,8 +239,8 @@ inline location calculate_intersection(const node_ref_segment& s1,
   if (pd * (q0 - p0) == 0) {
     // segments are on the same line
     struct seg_loc {
-      int segment;
-      location location;
+      int segment_;
+      location location_;
     };
     auto sl = std::array<seg_loc, 4UL>{{
         {0, s1.first().location()},
@@ -249,16 +249,16 @@ inline location calculate_intersection(const node_ref_segment& s1,
         {1, s2.second().location()},
     }};
     std::sort(sl.begin(), sl.end(), [](const seg_loc& lhs, const seg_loc& rhs) {
-      return location_less(lhs.location, rhs.location);
+      return location_less(lhs.location_, rhs.location_);
     });
-    if (sl[1].location == sl[2].location) {
+    if (sl[1].location_ == sl[2].location_) {
       return location{};
     }
-    if (sl[0].segment != sl[1].segment) {
-      if (sl[0].location == sl[1].location) {
-        return sl[2].location;
+    if (sl[0].segment_ != sl[1].segment_) {
+      if (sl[0].location_ == sl[1].location_) {
+        return sl[2].location_;
       }
-      return sl[1].location;
+      return sl[1].location_;
     }
   }
   return location{};
@@ -407,8 +407,8 @@ struct segment_list {
     for (auto const& nr : way.nodes()) {
       if (!nr.location().valid()) {
         ++invalid_locations;
-        if (problem_reporter.report) {
-          problem_reporter.report_invalid_location(way.id, nr.ref());
+        if (problem_reporter.report_) {
+          problem_reporter.report_invalid_location(way.id_, nr.ref());
         }
         continue;
       }
@@ -417,7 +417,7 @@ struct segment_list {
           segments_.emplace_back(previous_nr, nr, role, &way);
         } else {
           ++duplicate_nodes;
-          if (problem_reporter.report) {
+          if (problem_reporter.report_) {
             problem_reporter.report_duplicate_node(previous_nr.ref(), nr.ref(),
                                                    nr.location());
           }
@@ -501,16 +501,16 @@ struct segment_list {
       if (member_type == member_type::kWay) {
         auto found_it = std::find_if(
             ways.begin(), ways.end(),
-            [member_id](const way* w) { return w->id == member_id; });
+            [member_id](const way* w) { return w->id_ == member_id; });
         if (found_it != ways.end()) {
-          if (ids.count((*found_it)->id) == 0) {
-            ids.insert((*found_it)->id);
+          if (ids.count((*found_it)->id_) == 0) {
+            ids.insert((*found_it)->id_);
             auto const role = parse_role(member_role);
             invalid_locations += extract_segments_from_way_impl(
                 problem_reporter, duplicate_nodes, **found_it, role);
           } else {
             ++duplicate_ways;
-            if (problem_reporter.report) {
+            if (problem_reporter.report_) {
               problem_reporter.report_duplicate_way(**found_it);
             }
           }
@@ -520,7 +520,7 @@ struct segment_list {
       }
     }
     if (way_not_found > 0) {
-      relations_missing_ways.push_back(relation.id);
+      relations_missing_ways_.push_back(relation.id_);
     }
     return invalid_locations;
   }
@@ -594,8 +594,8 @@ struct segment_list {
             ++found_intersections;
             if (problem_reporter) {
               problem_reporter->report_intersection(
-                  s1.way()->id, s1.first().location(), s1.second().location(),
-                  s2.way()->id, s2.first().location(), s2.second().location(),
+                  s1.way()->id_, s1.first().location(), s1.second().location(),
+                  s2.way()->id_, s2.first().location(), s2.second().location(),
                   intersection);
             }
           }
@@ -606,86 +606,86 @@ struct segment_list {
   }
 
   std::vector<node_ref_segment> segments_;
-  std::vector<object_id_type> relations_missing_ways;
+  std::vector<object_id_type> relations_missing_ways_;
 };
 
 struct location_to_ring_map {
   location_to_ring_map(location l,
                        open_ring_its_type::iterator r,
                        const bool s) noexcept
-      : location{l}, ring_it{r}, start{s} {}
+      : location_{l}, ring_it_{r}, start_{s} {}
 
-  explicit location_to_ring_map(location l) noexcept : location{l} {}
-  const proto_ring& ring() const noexcept { return **ring_it; }
+  explicit location_to_ring_map(location l) noexcept : location_{l} {}
+  const proto_ring& ring() const noexcept { return **ring_it_; }
 
   bool operator==(const location_to_ring_map& other) const {
-    return location == other.location;
+    return location_ == other.location_;
   }
   bool operator<(const location_to_ring_map& other) const {
-    return location_less(location, other.location);
+    return location_less(location_, other.location_);
   }
 
-  location location;
-  open_ring_its_type::iterator ring_it;
-  bool start{false};
+  location location_;
+  open_ring_its_type::iterator ring_it_;
+  bool start_{false};
 };  // struct location_to_ring_map
 
 struct candidate {
   explicit candidate(location_to_ring_map& ring, bool reverse)
-      : sum{ring.ring().sum()},
-        start_location{ring.ring().get_node_ref_start().location()},
-        stop_location{ring.ring().get_node_ref_stop().location()} {
-    rings.emplace_back(ring, reverse);
+      : sum_{ring.ring().sum()},
+        start_location_{ring.ring().get_node_ref_start().location()},
+        stop_location_{ring.ring().get_node_ref_stop().location()} {
+    rings_.emplace_back(ring, reverse);
   }
-  bool closed() const noexcept { return start_location == stop_location; }
+  bool closed() const noexcept { return start_location_ == stop_location_; }
 
-  std::int64_t sum;
-  std::vector<std::pair<location_to_ring_map, bool>> rings;
-  location start_location;
-  location stop_location;
+  std::int64_t sum_;
+  std::vector<std::pair<location_to_ring_map, bool>> rings_;
+  location start_location_;
+  location stop_location_;
 };
 
 struct slocation {
   static constexpr auto kInvalidItem = std::uint32_t{1U} << 30U;
-  slocation() noexcept : item{kInvalidItem}, reverse{false} {}
+  slocation() noexcept : item_{kInvalidItem}, reverse_{false} {}
   explicit slocation(std::uint32_t n, bool r = false) noexcept
-      : item{n}, reverse{r} {}
+      : item_{n}, reverse_{r} {}
   location location(const segment_list& segment_list) const noexcept {
-    auto const& segment = segment_list[item];
-    return reverse ? segment.second().location() : segment.first().location();
+    auto const& segment = segment_list[item_];
+    return reverse_ ? segment.second().location() : segment.first().location();
   }
   const node_ref& node_ref(const segment_list& segment_list) const noexcept {
-    auto const& segment = segment_list[item];
-    return reverse ? segment.second() : segment.first();
+    auto const& segment = segment_list[item_];
+    return reverse_ ? segment.second() : segment.first();
   }
   geo::fixed_latlng location(
       const segment_list& segment_list,
       geo::fixed_latlng const& default_location) const noexcept {
-    if (item == kInvalidItem) {
+    if (item_ == kInvalidItem) {
       return default_location;
     }
     return location(segment_list);
   }
 
-  std::uint32_t item : 31;
-  std::uint32_t reverse : 1;
+  std::uint32_t item_ : 31;
+  std::uint32_t reverse_ : 1;
 };  // struct slocation
 
 struct rings_stack_element {
   rings_stack_element(double y, proto_ring* ring_ptr)
-      : m_y{y}, m_ring_ptr{ring_ptr} {}
-  double y() const noexcept { return m_y; }
-  const proto_ring& ring() const noexcept { return *m_ring_ptr; }
-  proto_ring* ring_ptr() noexcept { return m_ring_ptr; }
+      : y_{y}, ring_ptr_{ring_ptr} {}
+  double y() const noexcept { return y_; }
+  const proto_ring& ring() const noexcept { return *ring_ptr_; }
+  proto_ring* ring_ptr() noexcept { return ring_ptr_; }
   bool operator==(const rings_stack_element& rhs) const noexcept {
-    return m_ring_ptr == rhs.m_ring_ptr;
+    return ring_ptr_ == rhs.ring_ptr_;
   }
   bool operator<(const rings_stack_element& rhs) const noexcept {
-    return m_y < rhs.m_y;
+    return y_ < rhs.y_;
   }
 
-  double m_y;
-  proto_ring* m_ring_ptr;
+  double y_;
+  proto_ring* ring_ptr_;
 };  // struct rings_stack_element
 
 /**
@@ -695,107 +695,108 @@ struct rings_stack_element {
  */
 struct area_pair {
   std::span<const node_ref> get_outer() const {
-    if (offsets.empty()) {
+    if (offsets_.empty()) {
       return {};
     }
-    auto const start = static_cast<std::size_t>(offsets[0]);
+    auto const start = static_cast<std::size_t>(offsets_[0]);
     auto const end = static_cast<std::size_t>(
-        (offsets.size() > 1) ? offsets[1]
-                             : static_cast<std::int64_t>(area_part.size()));
-    return {area_part.data() + start, end - start};
+        (offsets_.size() > 1) ? offsets_[1]
+                              : static_cast<std::int64_t>(area_part_.size()));
+    return {area_part_.data() + start, end - start};
   }
 
   std::span<const node_ref> get_inner_at(std::size_t i) const {
-    if (offsets.size() <= i + 1) {
+    if (offsets_.size() <= i + 1) {
       return {};
     }
-    auto const start = static_cast<std::size_t>(offsets[i + 1]);
+    auto const start = static_cast<std::size_t>(offsets_[i + 1]);
     auto const end = static_cast<std::size_t>(
-        (i + 2 < offsets.size()) ? offsets[i + 2]
-                                 : static_cast<std::int64_t>(area_part.size()));
-    return {area_part.data() + start, end - start};
+        (i + 2 < offsets_.size())
+            ? offsets_[i + 2]
+            : static_cast<std::int64_t>(area_part_.size()));
+    return {area_part_.data() + start, end - start};
   }
 
   std::span<const node_ref> get_inners() const {
-    if (offsets.size() <= 1) {
+    if (offsets_.size() <= 1) {
       return {};
     }
-    auto const start = static_cast<std::size_t>(offsets[1]);
-    auto const end = area_part.size();
-    return {area_part.data() + start, end - start};
+    auto const start = static_cast<std::size_t>(offsets_[1]);
+    auto const end = area_part_.size();
+    return {area_part_.data() + start, end - start};
   }
 
   void rotate_to_smallest() {
     // outer:
-    auto start_outer = offsets[0];
-    auto end_outer = (offsets.size() > 1) ? offsets[1] : area_part.size();
-    auto end = area_part.begin() + end_outer - 1;
+    auto start_outer = offsets_[0];
+    auto end_outer = (offsets_.size() > 1) ? offsets_[1] : area_part_.size();
+    auto end = area_part_.begin() + end_outer - 1;
     auto min_it = std::min_element(
-        area_part.begin(), end,
+        area_part_.begin(), end,
         [](const node_ref& a, const node_ref& b) { return a.ref() < b.ref(); });
-    auto rotation_offset = std::distance(area_part.begin(), min_it);
-    std::rotate(area_part.begin(), area_part.begin() + rotation_offset, end);
-    area_part[end - area_part.begin()] = area_part[0];
+    auto rotation_offset = std::distance(area_part_.begin(), min_it);
+    std::rotate(area_part_.begin(), area_part_.begin() + rotation_offset, end);
+    area_part_[end - area_part_.begin()] = area_part_[0];
 
     //  inners:
-    for (auto i = 1; i < offsets.size(); ++i) {
-      auto start_inner = offsets[i];
-      auto it_start = area_part.begin() + start_inner;
+    for (auto i = 1; i < offsets_.size(); ++i) {
+      auto start_inner = offsets_[i];
+      auto it_start = area_part_.begin() + start_inner;
       auto end_inner =
-          (i + 1 < offsets.size()) ? offsets[i + 1] : area_part.size();
-      auto it_end = area_part.begin() + end_inner - 1;
+          (i + 1 < offsets_.size()) ? offsets_[i + 1] : area_part_.size();
+      auto it_end = area_part_.begin() + end_inner - 1;
       auto it_min = std::min_element(it_start, it_end,
                                      [](const node_ref& a, const node_ref& b) {
                                        return a.ref() < b.ref();
                                      });
       auto rotation_offset = std::distance(it_start, it_min);
       std::rotate(it_start, it_start + rotation_offset, it_end);
-      area_part[it_end - area_part.begin()] = *it_start;
+      area_part_[it_end - area_part_.begin()] = *it_start;
     }
   }
 
   void reverse_outer_orientation() {
-    auto start_outer = offsets[0];
-    auto end_outer = (offsets.size() > 1) ? offsets[1] : area_part.size();
+    auto start_outer = offsets_[0];
+    auto end_outer = (offsets_.size() > 1) ? offsets_[1] : area_part_.size();
     assert(start_outer == 0);
-    std::reverse(area_part.begin(), area_part.begin() + end_outer);
+    std::reverse(area_part_.begin(), area_part_.begin() + end_outer);
   }
 
   void reverse_inners_orientation() {
-    if (offsets.size() <= 1) {
+    if (offsets_.size() <= 1) {
       return;
     }
-    for (auto i = 1; i < offsets.size(); ++i) {
-      auto start_inner = offsets[i];
+    for (auto i = 1; i < offsets_.size(); ++i) {
+      auto start_inner = offsets_[i];
       auto end_inner =
-          (i + 1 < offsets.size()) ? offsets[i + 1] : area_part.size();
-      std::reverse(area_part.begin() + start_inner,
-                   area_part.begin() + end_inner);
+          (i + 1 < offsets_.size()) ? offsets_[i + 1] : area_part_.size();
+      std::reverse(area_part_.begin() + start_inner,
+                   area_part_.begin() + end_inner);
     }
   }
 
   void reverse_complete_orientation() {
     reverse_outer_orientation();
-    if (offsets.size() <= 1) {
+    if (offsets_.size() <= 1) {
       return;
     }
     reverse_inners_orientation();
   }
 
-  std::vector<node_ref> area_part;
-  std::vector<std::int64_t> offsets;
+  std::vector<node_ref> area_part_;
+  std::vector<std::int64_t> offsets_;
 };
 
 /**
  * The (multi)-polygon area.
- * If from_way is true => only one area_pair
+ * If from_way_ is true => only one area_pair
  */
 struct polygon_area {
-  explicit polygon_area(std::int64_t id) : origin_id(id) {}
+  explicit polygon_area(std::int64_t id) : origin_id_(id) {}
 
   std::vector<std::span<const node_ref>> get_all_outers() {
     auto result = std::vector<std::span<const node_ref>>{};
-    for (auto const& ap : area) {
+    for (auto const& ap : area_) {
       result.push_back(ap.get_outer());
     }
     return result;
@@ -804,24 +805,24 @@ struct polygon_area {
   std::vector<std::span<const node_ref>> get_inners_seperated(
       std::size_t outer_index) {
     auto result = std::vector<std::span<const node_ref>>{};
-    if (outer_index >= area.size()) {
+    if (outer_index >= area_.size()) {
       return result;
     }
-    auto const& ap = area[outer_index];
-    result.reserve(ap.offsets.size() - 1);
-    for (auto i = std::size_t{0}; i + 1 < ap.offsets.size(); ++i) {
+    auto const& ap = area_[outer_index];
+    result.reserve(ap.offsets_.size() - 1);
+    for (auto i = std::size_t{0}; i + 1 < ap.offsets_.size(); ++i) {
       result.push_back(ap.get_inner_at(i));
     }
     return result;
   }
 
-  std::int64_t origin_id;
-  bool valid = false;
-  std::vector<area_pair> area;
-  bool missing_flag = false;  // indicates missing ways in dataset
-  bool from_way = false;  // indicates that this polygon was built from a way
+  std::int64_t origin_id_;
+  bool valid_ = false;
+  std::vector<area_pair> area_;
+  bool missing_flag_ = false;  // indicates missing ways in dataset
+  bool from_way_ = false;  // indicates that this polygon was built from a way
 
-  area_stats pa_stats{};
+  area_stats pa_stats_{};
 };
 
 }  // namespace osm
