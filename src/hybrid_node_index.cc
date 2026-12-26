@@ -469,7 +469,7 @@ hybrid_block hybrid_block_encoder::finish() && {
   return std::move(result_);
 }
 
-// ----- merger (single-fiber, in input order) --------------------------
+// ----- merger (single-threaded, in input order) --------------------------
 
 struct hybrid_block_merger::impl {
   explicit impl(hybrid_node_idx& nodes)
