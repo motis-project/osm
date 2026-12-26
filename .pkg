@@ -21,4 +21,4 @@
 [geo]
   url=git@github.com:motis-project/geo.git
   branch=master
-  commit=cf38581dcb2a7ddaf9c96a3cb147a44f89893952
+  commit=bd4ef9f711b146852e30e2fa68f5dbf9546d32bc
