@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -32,6 +33,11 @@ namespace osm {
 // The resulting `Context` is then moved to `collect_(Context&&, i)`, which is
 // invoked single-threaded and in ascending block order. `progress_(i)` is
 // invoked (unordered) as each block finishes decoding.
+// With `run<relations::kAfterWays>()`, `on_rel_` runs in a second pass over
+// the blocks from the first one with relations (sorted input: nodes, ways,
+// relations), after `collect_` returned for all blocks: these blocks get a
+// fresh `Context`, `on_flush_` and `collect_` (with the same block index)
+// again.
 //
 // The handlers are set with `parallel_reader{pbf}.on_node(...)...`. Leave out
 // (`osm::skip`) any primitive handler whose type should not be decoded at all;
@@ -64,6 +70,8 @@ namespace osm {
 // `collect` -- copy anything needed later into the `Context`, or derive the
 // `Context` from `osm::block_owner`: it then takes over the decoded block
 // after `on_flush` and the `string_view`s stay valid as long as the `Context`.
+enum class relations { kInterleaved, kAfterWays };
+
 struct block_owner {
   std::string block_;
 };
@@ -178,6 +186,7 @@ struct parallel_reader {
                                             std::forward<F>(f)};
   }
 
+  template <relations R = relations::kInterleaved>
   void run() {
     using Context = std::remove_cvref_t<utl::first_argument<CollectFn>>;
 
@@ -185,6 +194,7 @@ struct parallel_reader {
     constexpr auto read_nodes = !std::is_same_v<NodeFn, skip>;
     constexpr auto read_ways = !std::is_same_v<WayFn, skip>;
     constexpr auto read_relations = !std::is_same_v<RelFn, skip>;
+    constexpr auto relations_after_ways = R == relations::kAfterWays;
 
     struct block_local {
       inflate decompressor_;
@@ -193,8 +203,11 @@ struct parallel_reader {
       std::optional<typename per_thread_state<PerThreadFn>::type> state_;
     };
 
-    auto const parse_block = [&](block_local& local,
-                                 std::size_t const i) -> Context {
+    auto first_relation_block = std::atomic_size_t{pbf_.blocks_.size()};
+
+    auto const parse_block = [&](block_local& local, std::size_t const i,
+                                 auto const relations) -> Context {
+      constexpr auto relation_phase = decltype(relations)::value;
       auto ctx = [&]() {
         if constexpr (std::is_same_v<PerThreadFn, skip>) {
           return Context{};
@@ -214,7 +227,8 @@ struct parallel_reader {
       // matters for compile time: MSVC instantiates variadic generic lambdas
       // with pack-forwarding pathologically slowly, and these bridge lambdas
       // are instantiated once per parse pass.
-      decode_primitive<read_nodes, read_ways, read_relations>(
+      decode_primitive<read_nodes && !relation_phase,
+                       read_ways && !relation_phase, read_relations>(
           local.decompressed_, local.strings_,
           [&](auto&& a, auto&& b, auto&& c) {
             on_node_(ctx, std::forward<decltype(a)>(a),
@@ -226,8 +240,16 @@ struct parallel_reader {
                     std::forward<decltype(b)>(b), std::forward<decltype(c)>(c));
           },
           [&](auto&& a, auto&& b, auto&& c) {
-            on_rel_(ctx, std::forward<decltype(a)>(a),
-                    std::forward<decltype(b)>(b), std::forward<decltype(c)>(c));
+            if constexpr (relation_phase || !relations_after_ways) {
+              on_rel_(ctx, std::forward<decltype(a)>(a),
+                      std::forward<decltype(b)>(b),
+                      std::forward<decltype(c)>(c));
+            } else {
+              auto first = first_relation_block.load();
+              while (i < first &&
+                     !first_relation_block.compare_exchange_weak(first, i)) {
+              }
+            }
           });
       if constexpr (!std::is_same_v<FlushFn, skip>) {
         on_flush_(ctx);
@@ -246,12 +268,27 @@ struct parallel_reader {
       }
     };
 
+    auto const parse = [&](block_local& local, std::size_t const i) {
+      return parse_block(local, i, std::false_type{});
+    };
     if constexpr (std::is_same_v<ProgressFn, skip>) {
       utl::parallel_ordered_collect_threadlocal<block_local>(
-          pbf_.blocks_.size(), parse_block, ordered_collect);
+          pbf_.blocks_.size(), parse, ordered_collect);
     } else {
       utl::parallel_ordered_collect_threadlocal<block_local>(
-          pbf_.blocks_.size(), parse_block, ordered_collect, progress_);
+          pbf_.blocks_.size(), parse, ordered_collect, progress_);
+    }
+
+    if constexpr (read_relations && relations_after_ways) {
+      auto const first = first_relation_block.load();
+      utl::parallel_ordered_collect_threadlocal<block_local>(
+          pbf_.blocks_.size() - first,
+          [&](block_local& local, std::size_t const j) {
+            return parse_block(local, first + j, std::true_type{});
+          },
+          [&](std::size_t const j, Context&& ctx) {
+            ordered_collect(first + j, std::move(ctx));
+          });
     }
   }
 
